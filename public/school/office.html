@@ -1,1 +1,40 @@
-
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>School — Office Accounting</title>
+  <style>
+    body { margin: 0; font-family: system-ui, sans-serif; background: #0b0b10; color: #f5f5f7; padding: 28px; }
+    .box { max-width: 900px; margin: 0 auto; background: #14141f; border: 1px solid #2b2b3d; border-radius: 16px; padding: 24px; }
+    .badge { display: inline-block; padding: 4px 10px; border-radius: 999px; background: #2c1627; color: #ff2e93; font-size: 12px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-top: 18px; }
+    .card { background: #0d0d14; padding: 14px; border-radius: 12px; border: 1px solid #222233; }
+    table { width: 100%; border-collapse: collapse; margin-top: 18px; font-size: 14px; }
+    th, td { border-bottom: 1px solid #242436; padding: 10px; text-align: left; }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <span class="badge">SCHOOL • OFFICE A-Z</span>
+    <h1 id="title">School Office Ledger</h1>
+    <div class="grid">
+      <div class="card"><strong>শিক্ষার্থী রেজিস্টার</strong><br/>ভবিষ্যতে D1 টেবিল যুক্ত হবে</div>
+      <div class="card"><strong>টিউশন ফি কালেকশন</strong><br/>মাসিক ও বকেয়া হিসাব</div>
+      <div class="card"><strong>শিক্ষক বেতন ও ভাউচার</strong><br/>খরচ ও অডিট লগ</div>
+    </div>
+    <table>
+      <thead><tr><th>মডিউল</th><th>স্ট্যাটাস</th><th>ভবিষ্যৎ D1 Table</th></tr></thead>
+      <tbody>
+        <tr><td>Students</td><td>Ready</td><td><code>school_students</code></td></tr>
+        <tr><td>Fees & Invoices</td><td>Ready</td><td><code>school_invoices</code></td></tr>
+        <tr><td>Payroll</td><td>Ready</td><td><code>school_payroll</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <script>
+    const d = window.__RORRAXY_DOMAIN__ || {};
+    if (d.title) document.getElementById('title').textContent = `${d.title} — অফিস হিসাব`;
+  </script>
+</body>
+</html>
