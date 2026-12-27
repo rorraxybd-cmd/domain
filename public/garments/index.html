@@ -1,1 +1,28 @@
-
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Garments — Public Profile</title>
+  <style>
+    body { margin: 0; font-family: system-ui, sans-serif; background: #090a0f; color: #f5f5f7; padding: 28px; }
+    .box { max-width: 820px; margin: 0 auto; background: #121520; border: 1px solid #262c42; border-radius: 16px; padding: 24px; }
+    .badge { display: inline-block; padding: 4px 10px; border-radius: 999px; background: #232940; color: #f5c451; font-size: 12px; }
+    a { color: #ff2e93; text-decoration: none; }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <span class="badge">GARMENTS • PUBLIC</span>
+    <h1 id="title">Garments Showcase</h1>
+    <p id="meta">বায়ার প্রোফাইল, ক্যাপাসিটি ও প্রোডাক্ট লাইন।</p>
+    <p><a id="officeLink" href="/office">অফিস প্রোডাকশন ও কস্টিং →</a></p>
+  </div>
+  <script>
+    const d = window.__RORRAXY_DOMAIN__ || {};
+    if (d.title) document.getElementById('title').textContent = d.title;
+    if (d.note || d.phone) document.getElementById('meta').textContent = `${d.note || ''} ${d.phone ? '• ফোন: ' + d.phone : ''}`;
+    if (d.admin_path) document.getElementById('officeLink').href = d.admin_path;
+  </script>
+</body>
+</html>
