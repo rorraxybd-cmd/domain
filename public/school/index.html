@@ -1,1 +1,35 @@
-
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>School — Public Portal</title>
+  <style>
+    body { margin: 0; font-family: system-ui, sans-serif; background: #07090f; color: #f5f7fb; padding: 28px; }
+    .box { max-width: 820px; margin: 0 auto; background: #101522; border: 1px solid #222c44; border-radius: 16px; padding: 24px; }
+    .badge { display: inline-block; padding: 4px 10px; border-radius: 999px; background: #1b2844; color: #f5c451; font-size: 12px; }
+    h1 { margin: 12px 0 8px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-top: 18px; }
+    .card { background: #0b0f19; padding: 14px; border-radius: 12px; border: 1px solid #1d263b; }
+    a { color: #ff2e93; text-decoration: none; }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <span class="badge">SCHOOL • PUBLIC</span>
+    <h1 id="title">School Portal</h1>
+    <p id="meta">ভর্তি তথ্য, নোটিশ, রুটিন ও রেজাল্ট পাবলিক ভিউ।</p>
+    <div class="grid">
+      <div class="card"><strong>ভর্তি চলছে</strong><br/>অনলাইন আবেদন ও প্রোসপেক্টাস</div>
+      <div class="card"><strong>একাডেমিক নোটিশ</strong><br/>পরীক্ষা ও ছুটির তালিকা</div>
+      <div class="card"><strong>অফিস প্যানেল</strong><br/><a id="officeLink" href="/office">অফিসে যান →</a></div>
+    </div>
+  </div>
+  <script>
+    const d = window.__RORRAXY_DOMAIN__ || {};
+    if (d.title) document.getElementById('title').textContent = d.title;
+    if (d.note || d.phone) document.getElementById('meta').textContent = `${d.note || ''} ${d.phone ? '• ফোন: ' + d.phone : ''}`;
+    if (d.admin_path) document.getElementById('officeLink').href = d.admin_path;
+  </script>
+</body>
+</html>
