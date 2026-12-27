@@ -1,13 +1,1 @@
 name = "domain"
-main = "worker.js"
-compatibility_date = "2025-12-01"
-
-[assets]
-directory = "./public"
-binding = "ASSETS"
-run_worker_first = true
-
-[[d1_databases]]
-binding = "DB"
-database_name = "retail"
-database_id = "REPLACE_WITH_RETAIL_D1_DATABASE_ID"
