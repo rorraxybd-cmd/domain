@@ -1,1 +1,28 @@
-
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Doctor — Public Chamber</title>
+  <style>
+    body { margin: 0; font-family: system-ui, sans-serif; background: #070d0c; color: #f4fbf9; padding: 28px; }
+    .box { max-width: 820px; margin: 0 auto; background: #101d1b; border: 1px solid #203b37; border-radius: 16px; padding: 24px; }
+    .badge { display: inline-block; padding: 4px 10px; border-radius: 999px; background: #173530; color: #6ef3d6; font-size: 12px; }
+    a { color: #f5c451; text-decoration: none; }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <span class="badge">DOCTOR • PUBLIC</span>
+    <h1 id="title">Doctor Chamber</h1>
+    <p id="meta">চেম্বারের সময়সূচি, বিশেষজ্ঞতা ও সিরিয়াল বুকিং তথ্য।</p>
+    <p><a id="officeLink" href="/office">অফিস সিরিয়াল ও হিসাব →</a></p>
+  </div>
+  <script>
+    const d = window.__RORRAXY_DOMAIN__ || {};
+    if (d.title) document.getElementById('title').textContent = d.title;
+    if (d.note || d.phone) document.getElementById('meta').textContent = `${d.note || ''} ${d.phone ? '• ফোন: ' + d.phone : ''}`;
+    if (d.admin_path) document.getElementById('officeLink').href = d.admin_path;
+  </script>
+</body>
+</html>
