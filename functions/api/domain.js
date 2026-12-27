@@ -32,23 +32,29 @@ export default {
       .split(':')[0]
       .toLowerCase();
 
-    // API endpoint for domain lookup / creation
-    if (url.pathname === '/api/domain') {
+    // ১. API endpoint সবার আগে হ্যান্ডেল হবে (কখনোই ক্যাটাগরি/সাবডোমেইন HTML-এ ঢুকবে না)
+    if (url.pathname === '/api/domain' || url.pathname.startsWith('/api/domain/')) {
       return handleDomainApi(request, env, url, host);
     }
 
+    // ২. CORS / Preflight নিরাপদ হ্যান্ডলিং
+    if (request.method === 'OPTIONS') {
+      return new Response(null, { status: 204, headers: corsHeaders() });
+    }
+
     const parts = host.split('.');
-    // Root domain or non-subdomain requests
-    if (parts.length <= 2 || host === 'rorraxy.com') {
+    // ৩. Root domain বা workers.dev প্রিভিউ হলে সরাসরি স্ট্যাটিক অ্যাসেট/অরিজিন
+    if (parts.length <= 2 || host === 'rorraxy.com' || host.endsWith('.workers.dev')) {
       return env.ASSETS ? env.ASSETS.fetch(request) : fetch(request);
     }
 
     const slug = parts[0];
+    // ৪. Reserved সাবডোমেইনগুলো কখনোই ক্যাটাগরি ইঞ্জিনে ঢুকবে না
     if (RESERVED_SUBDOMAINS.has(slug)) {
-      return fetch(request);
+      return env.ASSETS ? env.ASSETS.fetch(request) : fetch(request);
     }
 
-    // Fetch record from D1 if bound
+    // ৫. D1 থেকে রেকর্ড (থাকলে) না থাকলে slug থেকে ক্যাটাগরি অনুমান
     const record = await getDomainRecord(env, slug);
     const category = CATEGORIES.has(record?.category_type)
       ? record.category_type
@@ -65,10 +71,24 @@ export default {
       ? `/${category}/office.html`
       : `/${category}/index.html`;
 
+    // ৬. ASSETS বাইন্ডিং না থাকলে বা ফাইল না পেলে নিরাপদ ফলব্যাক
+    if (!env.ASSETS) {
+      return jsonResponse({ ok: false, error: 'ASSETS binding missing', targetFile }, 503);
+    }
+
     const assetUrl = new URL(request.url);
     assetUrl.pathname = targetFile;
 
     const assetRes = await env.ASSETS.fetch(new Request(assetUrl.toString(), request));
+    if (!assetRes.ok) {
+      return assetRes;
+    }
+
+    const contentType = assetRes.headers.get('content-type') || '';
+    if (!contentType.includes('text/html')) {
+      return assetRes;
+    }
+
     const html = await assetRes.text();
 
     // Inject subdomain metadata into the category HTML page
@@ -97,11 +117,16 @@ export default {
 };
 
 async function handleDomainApi(request, env, url, host) {
+  if (request.method === 'OPTIONS') {
+    return new Response(null, { status: 204, headers: corsHeaders() });
+  }
+
   if (request.method === 'GET') {
     const queryHost = (url.searchParams.get('host') || host || '').split(':')[0].toLowerCase();
-    const slug = queryHost.split('.')[0];
+    const slugParam = (url.searchParams.get('slug') || '').toLowerCase().replace(/[^a-z0-9-]/g, '');
+    const slug = slugParam || queryHost.split('.')[0];
     const record = await getDomainRecord(env, slug);
-    return jsonResponse({ ok: true, slug, host: queryHost, record: record || null });
+    return jsonResponse({ ok: true, slug, host: queryHost, dbConnected: Boolean(env?.DB), record: record || null });
   }
 
   if (request.method === 'POST') {
@@ -118,24 +143,34 @@ async function handleDomainApi(request, env, url, host) {
     const phone = String(body.meta?.phone || body.phone || '');
     const note = String(body.meta?.note || body.note || '');
 
-    if (env.DB) {
-      await env.DB.prepare(
-        `INSERT INTO domains (slug, category_type, title, admin_path, owner_ref, phone, note)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
-         ON CONFLICT(slug) DO UPDATE SET
-           category_type = excluded.category_type,
-           title = excluded.title,
-           admin_path = excluded.admin_path,
-           owner_ref = excluded.owner_ref,
-           phone = excluded.phone,
-           note = excluded.note`
-      )
-        .bind(slug, category, title, adminPath, ownerRef, phone, note)
-        .run();
+    let savedInDb = false;
+    let dbError = null;
+
+    if (env?.DB) {
+      try {
+        await env.DB.prepare(
+          `INSERT INTO domains (slug, category_type, title, admin_path, owner_ref, phone, note)
+           VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+           ON CONFLICT(slug) DO UPDATE SET
+             category_type = excluded.category_type,
+             title = excluded.title,
+             admin_path = excluded.admin_path,
+             owner_ref = excluded.owner_ref,
+             phone = excluded.phone,
+             note = excluded.note`
+        )
+          .bind(slug, category, title, adminPath, ownerRef, phone, note)
+          .run();
+        savedInDb = true;
+      } catch (err) {
+        dbError = err?.message || 'D1 write failed';
+      }
     }
 
     return jsonResponse({
       ok: true,
+      savedInDb,
+      dbError,
       slug,
       category_type: category,
       url: `https://${slug}.rorraxy.com`,
@@ -178,5 +213,22 @@ function jsonResponse(data, status = 200) {
   return new Response(JSON.stringify(data), {
     status,
     headers: { 'content-type': 'application/json; charset=utf-8' },
+  });
+}
+function corsHeaders() {
+  return {
+    'access-control-allow-origin': '*',
+    'access-control-allow-methods': 'GET, POST, OPTIONS',
+    'access-control-allow-headers': 'content-type',
+  };
+}
+
+function jsonResponse(data, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      'content-type': 'application/json; charset=utf-8',
+      ...corsHeaders(),
+    },
   });
 }
