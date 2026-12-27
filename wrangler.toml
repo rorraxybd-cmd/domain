@@ -1,17 +1,11 @@
-Cloudflare Worker-এর নাম অবশ্যই ড্যাশবোর্ডের Worker নামের ('domain') সাথে মিলতে হবে
-
 name = "domain"
 main = "worker.js"
 compatibility_date = "2025-12-01"
-
-./public ফোল্ডারের HTML/Assets ফাইলগুলো ASSETS বাইন্ডিং দিয়ে সার্ভ করার সেটিং
 
 [assets]
 directory = "./public"
 binding = "ASSETS"
 run_worker_first = true
-
-D1 ডাটাবেজ বাইন্ডিং (ড্যাশবোর্ডে থাকা 'retail' ডাটাবেজের সাথে মিলিয়ে)
 
 [[d1_databases]]
 binding = "DB"
