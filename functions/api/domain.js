@@ -1,77 +1,182 @@
-const RESERVED = new Set(['www', 'api', 'affiliate', 'auth', 'b2b', 'b2c', 'bd2', 'b']);
+const CATEGORIES = new Set([
+  'school',
+  'doctor',
+  'clinic',
+  'shop',
+  'garments',
+  'factory',
+  'agency',
+  'courier',
+]);
 
-const json = (data, status = 200) =>
-  new Response(JSON.stringify(data), {
-    status,
-    headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' }
-  });
+const RESERVED_SUBDOMAINS = new Set([
+  'www',
+  'api',
+  'affiliate',
+  'auth',
+  'b2b',
+  'b2c',
+  'bd2',
+  'b',
+  'retail',
+]);
 
-export function parseHost(hostHeader = '') {
-  const host = hostHeader.split(':')[0].toLowerCase().trim();
-  const parts = host.split('.');
-  const isSubdomain = parts.length > 2 && parts.slice(-2).join('.') === 'rorraxy.com';
-  const slug = isSubdomain ? parts[0] : null;
-  const isDedicated = !slug || RESERVED.has(slug);
-  return { host, slug, isDedicated };
-}
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    const host = (
+      request.headers.get('x-forwarded-host') ||
+      request.headers.get('host') ||
+      ''
+    )
+      .split(':')[0]
+      .toLowerCase();
 
-export async function getDomainRecord(env, slug) {
-  if (!slug || RESERVED.has(slug)) return null;
-  return env.DB.prepare(
-    `SELECT slug, category_type, title, logo_r2_key, template_key, meta_json, status, created_at, updated_at
-     FROM domains WHERE slug = ? AND status = 'active'`
-  ).bind(slug).first();
-}
+    // API endpoint for domain lookup / creation
+    if (url.pathname === '/api/domain') {
+      return handleDomainApi(request, env, url, host);
+    }
 
-export async function onRequestGet({ request, env }) {
-  const url = new URL(request.url);
-  const { host, slug, isDedicated } = parseHost(url.searchParams.get('host') || request.headers.get('host'));
+    const parts = host.split('.');
+    // Root domain or non-subdomain requests
+    if (parts.length <= 2 || host === 'rorraxy.com') {
+      return env.ASSETS ? env.ASSETS.fetch(request) : fetch(request);
+    }
 
-  if (isDedicated) return json({ ok: true, host, slug: null, mode: 'dedicated' });
+    const slug = parts[0];
+    if (RESERVED_SUBDOMAINS.has(slug)) {
+      return fetch(request);
+    }
 
-  const domain = await getDomainRecord(env, slug);
-  if (!domain) return json({ ok: false, error: 'domain_not_found', slug }, 404);
+    // Fetch record from D1 if bound
+    const record = await getDomainRecord(env, slug);
+    const category = CATEGORIES.has(record?.category_type)
+      ? record.category_type
+      : inferCategoryFromSlug(slug);
 
-  const { results: pages } = await env.DB.prepare(
-    `SELECT page_slug, title, content_json, status, created_at, updated_at
-     FROM domain_pages WHERE domain_slug = ? AND status = 'published'`
-  ).bind(slug).all();
+    const adminPath = normalizePath(record?.admin_path || '/office');
+    const isOffice =
+      url.pathname === adminPath ||
+      url.pathname.startsWith(adminPath + '/') ||
+      url.pathname === '/office' ||
+      url.pathname.startsWith('/office/');
 
-  return json({ ok: true, host, mode: 'dynamic', domain, pages });
-}
+    const targetFile = isOffice
+      ? `/${category}/office.html`
+      : `/${category}/index.html`;
 
-export async function onRequestPost({ request, env }) {
-  const body = await request.json();
-  const slug = String(body.slug || '').toLowerCase().trim();
+    const assetUrl = new URL(request.url);
+    assetUrl.pathname = targetFile;
 
-  if (!slug || RESERVED.has(slug) || !/^[a-z0-9-]+$/.test(slug)) {
-    return json({ ok: false, error: 'invalid_slug' }, 400);
+    const assetRes = await env.ASSETS.fetch(new Request(assetUrl.toString(), request));
+    const html = await assetRes.text();
+
+    // Inject subdomain metadata into the category HTML page
+    const payload = {
+      slug,
+      host,
+      category_type: category,
+      title: record?.title || `${slug}.rorraxy.com`,
+      admin_path: adminPath,
+      owner_ref: record?.owner_ref || '',
+      phone: record?.phone || '',
+      note: record?.note || '',
+      mode: isOffice ? 'office' : 'public',
+    };
+
+    const injected = html.replace(
+      '</body>',
+      `<script>window.__RORRAXY_DOMAIN__ = ${JSON.stringify(payload).replace(/</g, '\\u003c')};</script></body>`
+    );
+
+    return new Response(injected, {
+      status: assetRes.status,
+      headers: { 'content-type': 'text/html; charset=utf-8' },
+    });
+  },
+};
+
+async function handleDomainApi(request, env, url, host) {
+  if (request.method === 'GET') {
+    const queryHost = (url.searchParams.get('host') || host || '').split(':')[0].toLowerCase();
+    const slug = queryHost.split('.')[0];
+    const record = await getDomainRecord(env, slug);
+    return jsonResponse({ ok: true, slug, host: queryHost, record: record || null });
   }
 
-  const now = new Date().toISOString();
+  if (request.method === 'POST') {
+    const body = await request.json().catch(() => ({}));
+    const slug = String(body.slug || '').toLowerCase().replace(/[^a-z0-9-]/g, '');
+    if (!slug) {
+      return jsonResponse({ ok: false, error: 'Invalid slug' }, 400);
+    }
 
-  await env.DB.prepare(
-    `INSERT INTO domains (slug, category_type, title, logo_r2_key, template_key, meta_json, status, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-     ON CONFLICT(slug) DO UPDATE SET
-       category_type = excluded.category_type,
-       title = excluded.title,
-       logo_r2_key = excluded.logo_r2_key,
-       template_key = excluded.template_key,
-       meta_json = excluded.meta_json,
-       status = excluded.status,
-       updated_at = excluded.updated_at`
-  ).bind(
-    slug,
-    body.category_type || 'general',
-    body.title || slug,
-    body.logo_r2_key || '',
-    body.template_key || 'default',
-    JSON.stringify(body.meta || {}),
-    body.status || 'active',
-    now,
-    now
-  ).run();
+    const category = CATEGORIES.has(body.category_type) ? body.category_type : 'shop';
+    const adminPath = normalizePath(body.admin_path || '/office');
+    const title = String(body.title || slug);
+    const ownerRef = String(body.owner_ref || '');
+    const phone = String(body.meta?.phone || body.phone || '');
+    const note = String(body.meta?.note || body.note || '');
 
-  return json({ ok: true, slug, url: `https://${slug}.rorraxy.com`, updated_at: now });
+    if (env.DB) {
+      await env.DB.prepare(
+        `INSERT INTO domains (slug, category_type, title, admin_path, owner_ref, phone, note)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+         ON CONFLICT(slug) DO UPDATE SET
+           category_type = excluded.category_type,
+           title = excluded.title,
+           admin_path = excluded.admin_path,
+           owner_ref = excluded.owner_ref,
+           phone = excluded.phone,
+           note = excluded.note`
+      )
+        .bind(slug, category, title, adminPath, ownerRef, phone, note)
+        .run();
+    }
+
+    return jsonResponse({
+      ok: true,
+      slug,
+      category_type: category,
+      url: `https://${slug}.rorraxy.com`,
+      office_url: `https://${slug}.rorraxy.com${adminPath}`,
+    });
+  }
+
+  return jsonResponse({ ok: false, error: 'Method not allowed' }, 405);
+}
+
+async function getDomainRecord(env, slug) {
+  if (!env?.DB || !slug) return null;
+  try {
+    const row = await env.DB.prepare('SELECT * FROM domains WHERE slug = ?1 LIMIT 1')
+      .bind(slug)
+      .first();
+    return row || null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function inferCategoryFromSlug(slug) {
+  if (slug.includes('school') || slug.includes('edu')) return 'school';
+  if (slug.includes('doc')) return 'doctor';
+  if (slug.includes('clinic') || slug.includes('hosp')) return 'clinic';
+  if (slug.includes('garment')) return 'garments';
+  if (slug.includes('factory') || slug.includes('mfg')) return 'factory';
+  if (slug.includes('agency')) return 'agency';
+  if (slug.includes('courier') || slug.includes('parcel')) return 'courier';
+  return 'shop';
+}
+
+function normalizePath(p) {
+  const clean = String(p || '/office').trim();
+  return clean.startsWith('/') ? clean : `/${clean}`;
+}
+
+function jsonResponse(data, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { 'content-type': 'application/json; charset=utf-8' },
+  });
 }
